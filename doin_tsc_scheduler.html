@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Doin — TSC Support Shift Scheduler</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800;900&family=Barlow+Condensed:wght@500;600;700;800;900&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#080808;--s1:#0f0f0f;--s2:#141414;--s3:#1a1a1a;--s4:#202020;
+  --border:rgba(255,255,255,0.06);--border2:rgba(255,255,255,0.11);--border3:rgba(255,255,255,0.20);
+  --y:#f5c800;--y2:#ffd93d;--ys:rgba(245,200,0,0.09);--yb:rgba(245,200,0,0.28);
+  --text:#ebebeb;--muted:#5a5a5a;--faint:#1c1c1c;
+  --r:8px;--rl:13px;--rx:18px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{font-family:'Barlow',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+body::before{content:'';position:fixed;inset:0;background-image:radial-gradient(rgba(245,200,0,0.04) 1px,transparent 1px);background-size:28px 28px;pointer-events:none;z-index:0;}
+.wrap{position:relative;z-index:1;max-width:1320px;margin:0 auto;padding:0 1rem 5rem;}
+
+/* NAV */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:1rem 0 1.2rem;border-bottom:1px solid var(--border2);margin:0 -1rem 2rem;padding-left:1rem;padding-right:1rem;position:sticky;top:0;z-index:90;background:rgba(8,8,8,0.95);backdrop-filter:blur(18px);}
+.logo{display:flex;align-items:center;gap:10px;text-decoration:none;}
+.logo img{height:32px;width:auto;}
+.logo-sub{font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--y);}
+.nav-btns{display:flex;gap:2px;}
+.nav-btns button{background:none;border:none;color:var(--muted);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;padding:7px 13px;border-radius:99px;cursor:pointer;transition:all .18s;letter-spacing:.03em;}
+.nav-btns button:hover{color:var(--text);background:var(--s3);}
+.nav-btns button.act{background:var(--ys);border:1px solid var(--yb);color:var(--y);}
+
+/* VIEW SYSTEM */
+.view{display:none;animation:fu .26s ease;}.view.active{display:block;}
+@keyframes fu{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:var(--r);font-family:'Barlow',sans-serif;font-size:12px;font-weight:700;letter-spacing:.03em;cursor:pointer;border:1px solid var(--border2);background:var(--s3);color:var(--text);transition:all .16s;white-space:nowrap;}
+.btn:hover{border-color:var(--border3);transform:translateY(-1px);}
+.btn:active{transform:scale(.98);}
+.btn-y{background:var(--y);border-color:var(--y);color:#080808;font-weight:800;}
+.btn-y:hover{background:var(--y2);border-color:var(--y2);}
+.btn-out{background:transparent;border-color:var(--yb);color:var(--y);}
+.btn-out:hover{background:var(--ys);}
+.btn-red{background:rgba(200,30,30,.13);border-color:rgba(200,30,30,.32);color:#e05050;}
+.btn-green{background:rgba(30,160,30,.11);border-color:rgba(30,160,30,.30);color:#3dc83d;}
+.btn-sm{padding:6px 12px;font-size:11px;border-radius:6px;}
+.btn-full{width:100%;justify-content:center;}
+.actions{display:flex;gap:8px;margin-top:1.2rem;flex-wrap:wrap;}
+
+/* FORM CARD */
+.fcard{background:var(--s1);border:1px solid var(--border2);border-radius:var(--rx);padding:2rem;max-width:440px;margin:0 auto;}
+.ftitle{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:26px;color:#fff;text-transform:uppercase;letter-spacing:.02em;margin-bottom:4px;}
+.fsub{font-size:12px;color:var(--muted);margin-bottom:1.5rem;line-height:1.65;}
+.field{margin-bottom:1.1rem;}
+.field label{font-size:10px;font-weight:800;color:var(--muted);letter-spacing:.09em;text-transform:uppercase;display:block;margin-bottom:7px;}
+.field select,.field input{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:var(--r);color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;font-weight:500;padding:10px 13px;outline:none;transition:all .16s;appearance:none;-webkit-appearance:none;}
+.field select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%235a5a5a' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px;}
+.field select:focus,.field input:focus{border-color:var(--y);box-shadow:0 0 0 3px rgba(245,200,0,.07);}
+.field select option{background:#141414;}
+
+/* ALERTS */
+.alert{padding:10px 14px;border-radius:var(--r);font-size:12px;font-weight:600;display:flex;align-items:flex-start;gap:8px;margin-top:.8rem;line-height:1.55;}
+.al-y{background:var(--ys);border:1px solid var(--yb);color:var(--y);}
+.al-r{background:rgba(200,30,30,.11);border:1px solid rgba(200,30,30,.28);color:#e05050;}
+.al-g{background:rgba(30,160,30,.10);border:1px solid rgba(30,160,30,.28);color:#3dc83d;}
+
+/* BADGE */
+.badge{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:99px;font-size:10px;font-weight:800;letter-spacing:.04em;}
+.b-y{background:var(--ys);color:var(--y);border:1px solid var(--yb);}
+.b-g{background:rgba(30,160,30,.11);color:#3dc83d;border:1px solid rgba(30,160,30,.28);}
+.b-r{background:rgba(200,30,30,.11);color:#e05050;border:1px solid rgba(200,30,30,.28);}
+.b-m{background:var(--faint);color:var(--muted);border:1px solid var(--border);}
+.b-o{background:rgba(220,100,0,.14);color:#e07020;border:1px solid rgba(220,100,0,.32);}
+
+/* PANEL */
+.panel{background:var(--s1);border:1px solid var(--border);border-radius:var(--rl);margin-bottom:1.2rem;overflow:hidden;}
+.ph{padding:.8rem 1.3rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;}
+.ph h3{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:14px;color:#fff;text-transform:uppercase;letter-spacing:.05em;}
+
+/* TABS */
+.tabs{display:flex;gap:3px;flex-wrap:wrap;background:var(--s1);border:1px solid var(--border);border-radius:99px;padding:4px;margin-bottom:1.4rem;width:fit-content;}
+.tb{padding:6px 16px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;background:none;border:none;color:var(--muted);cursor:pointer;font-family:'Barlow',sans-serif;transition:all .18s;}
+.tb.act{background:var(--y);color:#080808;}
+.tb:hover:not(.act){color:var(--text);}
+.atab{display:none;}.atab.active{display:block;animation:fu .2s ease;}
+
+/* STATS */
+.astats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:1.6rem;}
+.asc{background:var(--s1);border:1px solid var(--border);border-radius:var(--rl);padding:1.1rem 1.3rem;}
+.asc .sv{font-family:'Barlow Condensed',sans-serif;font-size:36px;font-weight:900;line-height:1;color:var(--y);}
+.asc .sl{font-size:10px;color:var(--muted);margin-top:5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;}
+
+/* MEMBER ROW */
+.mrow{display:flex;align-items:center;gap:11px;padding:11px 1.3rem;border-bottom:1px solid var(--border);transition:background .13s;}
+.mrow:last-child{border-bottom:none;}
+.mrow:hover{background:var(--s2);}
+.av{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:800;flex-shrink:0;}
+.av0{background:rgba(245,200,0,.16);color:var(--y);}
+.av1{background:rgba(220,90,0,.16);color:#e05a00;}
+.av2{background:rgba(30,170,30,.16);color:#1eaa1e;}
+.av3{background:rgba(0,110,220,.16);color:#006edc;}
+.av4{background:rgba(150,30,200,.16);color:#9620c8;}
+.av5{background:rgba(0,170,150,.16);color:#00aa96;}
+.av6{background:rgba(220,130,0,.16);color:#dc8200;}
+.minfo{flex:1;min-width:0;}
+.mname{font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:800;color:#fff;text-transform:uppercase;letter-spacing:.02em;}
+.mdetail{font-size:11px;color:var(--muted);margin-top:2px;}
+
+/* BACK BTN */
+.back-btn{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;cursor:pointer;background:none;border:none;font-family:'Barlow',sans-serif;font-weight:700;padding:0;margin-bottom:1.6rem;transition:color .16s;letter-spacing:.03em;}
+.back-btn:hover{color:var(--text);}
+
+/* SCHEDULE TABLE */
+.sched-outer{overflow-x:auto;border-radius:var(--rl);border:1px solid var(--border2);}
+.st{border-collapse:collapse;width:100%;min-width:820px;}
+.st .tr-title td{background:var(--y);color:#080808;font-family:'Barlow Condensed',sans-serif;font-weight:900;text-align:center;padding:9px 14px;letter-spacing:.05em;text-transform:uppercase;font-size:15px;}
+.st .tr-sub td{background:#131000;color:var(--y);font-size:11px;font-weight:700;text-align:center;padding:5px 14px;letter-spacing:.07em;text-transform:uppercase;}
+.st thead th{background:var(--s3);font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--y);padding:8px 5px;border:1px solid var(--border2);text-align:center;white-space:nowrap;}
+.st thead th.th-name{text-align:left;padding-left:12px;color:#888;min-width:100px;}
+.st thead th.th-today{border-bottom:2px solid var(--y)!important;}
+.st .tr-date td{background:var(--s2);font-size:10px;font-weight:700;color:var(--muted);text-align:center;padding:5px 4px;border:1px solid var(--border);}
+.st .tr-date td.td-namelbl{text-align:left;padding-left:12px;font-size:10px;color:#333;text-transform:uppercase;letter-spacing:.05em;}
+.st .tr-date td.td-today{color:var(--y);}
+.st tbody tr:hover td{filter:brightness(1.10);}
+.st tbody td{border:1px solid var(--border);padding:0;vertical-align:middle;text-align:center;}
+.st tbody td.td-name{background:var(--s3);font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:13px;color:#ccc;text-align:left;padding:0 13px;border-right:1px solid var(--border2);white-space:nowrap;letter-spacing:.02em;height:42px;}
+.td-today-col{border-left:1px solid rgba(245,200,0,.22)!important;border-right:1px solid rgba(245,200,0,.22)!important;}
+.c-off{display:flex;align-items:center;justify-content:center;height:42px;background:rgba(245,200,0,.07);}
+.off-lbl{font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:11px;letter-spacing:.07em;color:var(--y);background:rgba(245,200,0,.12);border:1px solid var(--yb);padding:3px 8px;border-radius:5px;text-transform:uppercase;}
+.c-slot{display:flex;flex-direction:column;align-items:center;justify-content:center;height:42px;padding:3px 3px;gap:1px;}
+.cs-time{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;letter-spacing:.03em;color:#fff;white-space:nowrap;line-height:1;}
+.cs-who{font-size:9px;font-weight:700;color:rgba(255,255,255,0.45);white-space:nowrap;line-height:1;}
+.sl-00{background:rgba(0,70,180,.20);}
+.sl-03{background:rgba(190,70,0,.38);border-left:2px solid rgba(245,200,0,.5)!important;}
+.sl-06{background:rgba(0,100,50,.22);}
+.sl-09{background:rgba(100,0,0,.20);}
+.sl-12{background:rgba(0,50,110,.22);}
+.sl-15{background:rgba(70,0,110,.22);}
+.sl-18{background:rgba(0,90,70,.22);}
+.sl-21{background:rgba(90,70,0,.22);}
+.c-blocked{display:flex;align-items:center;justify-content:center;height:42px;background:#090909;}
+.bl-lbl{font-size:9px;font-weight:700;color:#222;letter-spacing:.05em;text-transform:uppercase;}
+.c-pending{display:flex;align-items:center;justify-content:center;height:42px;background:var(--s1);}
+.pd-lbl{font-size:10px;color:#2a2a2a;font-weight:700;}
+
+/* WEEK GRID */
+.week-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-bottom:1rem;}
+.dc{border:1px solid var(--border);border-radius:var(--r);overflow:hidden;transition:border-color .18s;}
+.dc.dc-off{border-color:var(--yb);}
+.dc.dc-today{border-color:rgba(245,200,0,.40);}
+.dc-head{background:var(--s2);border-bottom:1px solid var(--border);padding:7px 5px;text-align:center;}
+.dch-day{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;color:#fff;text-transform:uppercase;letter-spacing:.04em;}
+.dch-date{font-size:9px;color:var(--muted);margin-top:1px;}
+.dch-today{display:inline-block;font-size:8px;font-weight:800;letter-spacing:.07em;background:var(--y);color:#080808;border-radius:99px;padding:1px 6px;margin-top:3px;text-transform:uppercase;}
+.dc-body{padding:6px 5px;}
+.off-tog{width:100%;padding:5px 3px;border-radius:6px;border:1px solid var(--border2);background:none;color:var(--muted);font-family:'Barlow',sans-serif;font-size:9px;font-weight:800;cursor:pointer;transition:all .16s;margin-bottom:5px;letter-spacing:.05em;text-transform:uppercase;}
+.off-tog:hover:not(:disabled){border-color:var(--yb);color:var(--y);background:var(--ys);}
+.off-tog.is-off{background:var(--ys);border-color:var(--yb);color:var(--y);}
+.off-tog:disabled{opacity:.32;cursor:not-allowed;}
+.slot-sel{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:6px;color:var(--text);font-family:'Barlow',sans-serif;font-size:9px;font-weight:700;padding:6px 4px;outline:none;appearance:none;-webkit-appearance:none;transition:border-color .16s;}
+.slot-sel:focus{border-color:var(--y);}
+.slot-sel:disabled{opacity:.28;cursor:not-allowed;}
+.slot-sel option{background:#141414;}
+.dc.dc-off .slot-sel{display:none;}
+.av-hint{font-size:9px;font-weight:700;text-align:center;margin-top:3px;padding:2px 3px;border-radius:4px;}
+.av-ok{color:#3dc83d;}.av-full{color:#e05050;}.av-one{color:var(--y);}
+.cap-bar{display:flex;gap:3px;margin-top:3px;justify-content:center;}
+.cap-dot{width:6px;height:6px;border-radius:50%;background:var(--s4);}
+.cap-dot.filled{background:var(--y);}
+.cap-dot.filled.s1{background:#e07020;}
+
+/* PROGRESS */
+.prog-row{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-bottom:1.3rem;}
+.prog-day{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:6px 5px;text-align:center;}
+.prog-day-name{font-size:9px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px;}
+.prog-bar{height:4px;background:var(--s4);border-radius:2px;overflow:hidden;margin-bottom:4px;}
+.prog-fill{height:100%;border-radius:2px;transition:width .3s;}
+.prog-fill.complete{background:var(--y);}
+.prog-fill.partial{background:#e07020;}
+.prog-fill.empty{background:#333;}
+.prog-pct{font-size:9px;font-weight:700;color:var(--muted);}
+
+/* PIN TABLE */
+.ptable{width:100%;border-collapse:collapse;font-size:12px;}
+.ptable th{text-align:left;padding:8px 1.3rem;border-bottom:1px solid var(--border);color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;}
+.ptable td{padding:10px 1.3rem;border-bottom:1px solid var(--border);color:var(--text);}
+.ptable tr:last-child td{border-bottom:none;}
+.ptable tr:hover td{background:var(--s2);}
+.pin-d{font-family:monospace;font-size:14px;letter-spacing:.12em;color:var(--y);}
+
+/* LOADING OVERLAY */
+.loading-overlay{position:fixed;inset:0;background:rgba(8,8,8,.85);z-index:200;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;backdrop-filter:blur(4px);}
+.loading-spinner{width:36px;height:36px;border:3px solid var(--border2);border-top-color:var(--y);border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.loading-text{font-size:13px;color:var(--muted);font-weight:600;}
+
+.footer{border-top:1px solid var(--border);margin-top:4rem;padding-top:1.6rem;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.footer p{font-size:11px;color:var(--muted);}
+hr.dv{border:none;border-top:1px solid var(--border);margin:1.3rem 0;}
+.ticker{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--muted);margin-top:8px;}
+.ticker .ld{width:6px;height:6px;border-radius:50%;background:var(--y);animation:blink 2s infinite;flex-shrink:0;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.2;}}
+
+@media(max-width:860px){.astats{grid-template-columns:repeat(2,1fr);}.week-grid{grid-template-columns:repeat(4,1fr);}.prog-row{grid-template-columns:repeat(4,1fr);}}
+@media(max-width:520px){.week-grid{grid-template-columns:repeat(2,1fr);}.prog-row{grid-template-columns:repeat(2,1fr);}}
+</style>
+</head>
+<body>
+<div id="loading-overlay" class="loading-overlay">
+  <div class="loading-spinner"></div>
+  <div class="loading-text">Loading schedule data...</div>
+</div>
+
+<div class="wrap">
+<!-- NAV -->
+<nav class="nav">
+  <a class="logo" href="#" onclick="gotoHome();return false;">
+    <img src="data:image/jpeg;base64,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" alt="Doin"/>
+    <span class="logo-sub">TSC Support Scheduler</span>
+  </a>
+  <div class="nav-btns">
+    <button id="nb-home" class="act" onclick="gotoHome()">Home</button>
+    <button id="nb-board" onclick="gotoBoard()">📊 Schedule</button>
+    <button id="nb-member" onclick="goMemberLogin()">Member</button>
+    <button id="nb-admin" onclick="goAdminLogin()">Admin</button>
+  </div>
+</nav>
+
+<!-- LANDING -->
+<div id="v-landing" class="view active">
+  <div style="padding:2.5rem 0 3rem;">
+    <div style="display:inline-flex;align-items:center;gap:7px;background:var(--ys);border:1px solid var(--yb);color:var(--y);font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;padding:5px 13px;border-radius:99px;margin-bottom:1.3rem;">
+      <span style="width:5px;height:5px;border-radius:50%;background:var(--y);animation:blink 2s infinite;display:inline-block;"></span>Live Shift Management
+    </div>
+    <h1 style="font-family:'Barlow Condensed',sans-serif;font-size:clamp(36px,5vw,60px);font-weight:900;line-height:1.0;letter-spacing:-.01em;color:#fff;text-transform:uppercase;margin-bottom:1rem;">TSC Support<br/><span style="color:var(--y);">Shift</span> Scheduler</h1>
+    <p style="font-size:13px;color:var(--muted);max-width:480px;margin-bottom:2rem;line-height:1.75;"><strong style="color:#fff;">03:00–09:00</strong> = 1 person only per day. All other slots = exactly 2 persons. Every slot must be filled. Max 2 off days/week, max 2 members off per day.</p>
+    <div style="display:flex;gap:9px;flex-wrap:wrap;">
+      <button class="btn btn-y" onclick="goMemberLogin()">👤 Member Portal</button>
+      <button class="btn btn-out" onclick="goAdminLogin()">🛡 Admin Panel</button>
+      <button class="btn" onclick="gotoBoard()">📊 Live Schedule</button>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ph"><h3>📋 Slot Rules</h3></div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0;">
+      <div style="padding:1.1rem;border-right:1px solid var(--border);"><div style="font-size:19px;margin-bottom:.5rem;">🌙</div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;color:#fff;text-transform:uppercase;margin-bottom:4px;">03:00–09:00</div><div style="font-size:11px;color:var(--muted);line-height:1.6;">Only <strong style="color:var(--y);">1 person</strong> per day. Must be covered every day.</div></div>
+      <div style="padding:1.1rem;border-right:1px solid var(--border);"><div style="font-size:19px;margin-bottom:.5rem;">👥</div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;color:#fff;text-transform:uppercase;margin-bottom:4px;">Other slots</div><div style="font-size:11px;color:var(--muted);line-height:1.6;">Exactly <strong style="color:var(--y);">2 people</strong> per slot. Must be fully filled.</div></div>
+      <div style="padding:1.1rem;border-right:1px solid var(--border);"><div style="font-size:19px;margin-bottom:.5rem;">🚫</div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;color:#fff;text-transform:uppercase;margin-bottom:4px;">Blocked Mon–Fri</div><div style="font-size:11px;color:var(--muted);line-height:1.6;">09:00–18:00 weekdays are in-house hours — blocked.</div></div>
+      <div style="padding:1.1rem;"><div style="font-size:19px;margin-bottom:.5rem;">📅</div><div style="font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;color:#fff;text-transform:uppercase;margin-bottom:4px;">Off Days</div><div style="font-size:11px;color:var(--muted);line-height:1.6;">2 off days per agent/week. Max 2 members off per day.</div></div>
+    </div>
+  </div>
+  <div class="panel"><div class="ph"><h3>📊 This Week's Completion</h3><button class="btn btn-sm" onclick="gotoBoard()">Full Schedule →</button></div><div style="padding:1rem;" id="landing-prog"></div></div>
+</div>
+
+<!-- LIVE BOARD -->
+<div id="v-board" class="view">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:1.3rem;flex-wrap:wrap;gap:8px;">
+    <div><div style="font-family:'Barlow Condensed',sans-serif;font-size:21px;font-weight:900;color:#fff;text-transform:uppercase;">📊 TSC Support — Live Schedule</div><div style="font-size:11px;color:var(--muted);margin-top:2px;" id="board-lbl"></div></div>
+    <button class="btn btn-sm" onclick="gotoHome()">← Back</button>
+  </div>
+  <div class="prog-row" id="board-prog"></div>
+  <div class="sched-outer" id="pub-sched"></div>
+  <div class="ticker"><div class="ld"></div><span>Live · refreshes every 15s · Last: <span id="pub-last">—</span></span></div>
+</div>
+
+<!-- MEMBER LOGIN -->
+<div id="v-member-login" class="view">
+  <button class="back-btn" onclick="gotoHome()">← Back</button>
+  <div class="fcard">
+    <div class="ftitle">Member Sign In</div>
+    <div class="fsub">Choose your name and enter your 4-digit PIN. You can change your PIN after signing in.</div>
+    <div class="field"><label>Your name</label><select id="ml-name"><option value="">— select name —</option></select></div>
+    <div class="field"><label>PIN</label><input type="password" id="ml-pin" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')doMemberLogin()"/></div>
+    <div id="ml-msg"></div>
+    <div class="actions"><button class="btn btn-y btn-full" onclick="doMemberLogin()">Sign in →</button></div>
+  </div>
+</div>
+
+<!-- MEMBER DASHBOARD -->
+<div id="v-member-dash" class="view">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:8px;">
+    <div>
+      <div style="font-size:10px;color:var(--muted);margin-bottom:2px;text-transform:uppercase;letter-spacing:.08em;">Signed in as</div>
+      <div id="m-greet" style="font-family:'Barlow Condensed',sans-serif;font-size:28px;font-weight:900;color:#fff;text-transform:uppercase;letter-spacing:.02em;"></div>
+      <div id="m-week-lbl" style="font-size:11px;color:var(--muted);margin-top:2px;"></div>
+    </div>
+    <button class="back-btn" onclick="doMemberLogout()" style="margin-bottom:0;">← Sign out</button>
+  </div>
+  <div id="m-locked-bar" class="alert al-y" style="display:none;margin-bottom:1rem;">🔒 Schedule is saved &amp; locked. Click <strong>Edit Schedule</strong> to change it.</div>
+  <div class="panel" style="margin-bottom:1.1rem;">
+    <div class="ph">
+      <h3>🗓 Weekly Schedule Picker</h3>
+      <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+        <span class="badge b-m" id="m-offbadge">0/2 off days</span>
+        <span class="badge b-m" id="m-0309badge">⭐ 03:00–09:00: not set</span>
+        <span class="badge b-m" id="m-completebadge">Completion: 0%</span>
+      </div>
+    </div>
+    <div style="padding:1.1rem;">
+      <p style="font-size:11px;color:var(--muted);margin-bottom:1rem;line-height:1.75;">Pick your slot for each day. Mark exactly <strong style="color:var(--y);">2 OFF days</strong>. <span style="color:rgba(245,200,0,.6);">⭐ 03:00–09:00 = 1 person only. 👥 All other slots need 2 people each.</span></p>
+      <div class="week-grid" id="m-day-grid"></div>
+      <div id="m-msg"></div>
+      <div class="actions">
+        <button class="btn btn-y" id="m-save-btn" onclick="doSaveMember()">💾 Save &amp; Lock</button>
+        <button class="btn btn-red" id="m-edit-btn" onclick="doUnlockMember()" style="display:none;">✏️ Edit</button>
+      </div>
+    </div>
+  </div>
+  <!-- Change PIN -->
+  <div class="panel" style="margin-bottom:1.1rem;">
+    <div class="ph"><h3>🔑 Change My PIN</h3></div>
+    <div style="padding:1.1rem;max-width:360px;">
+      <div class="field"><label>Current PIN</label><input type="password" id="pin-current" maxlength="4" placeholder="••••"/></div>
+      <div class="field"><label>New PIN (4 digits)</label><input type="password" id="pin-new" maxlength="4" placeholder="••••"/></div>
+      <div class="field"><label>Confirm New PIN</label><input type="password" id="pin-confirm" maxlength="4" placeholder="••••"/></div>
+      <div id="pin-msg"></div>
+      <div class="actions"><button class="btn btn-y" onclick="doChangePIN()">🔑 Update PIN</button></div>
+    </div>
+  </div>
+  <!-- Mini live schedule -->
+  <div class="panel">
+    <div class="ph"><h3>📊 Live Schedule</h3><button class="btn btn-sm btn-out" onclick="gotoBoard()">Full board →</button></div>
+    <div style="padding:.5rem;"><div class="prog-row" style="margin-bottom:.5rem;" id="m-prog-row"></div></div>
+    <div class="sched-outer" id="m-mini-sched"></div>
+  </div>
+</div>
+
+<!-- ADMIN LOGIN -->
+<div id="v-admin-login" class="view">
+  <button class="back-btn" onclick="gotoHome()">← Back</button>
+  <div class="fcard">
+    <div class="ftitle">Admin Sign In</div>
+    <div class="fsub">Enter admin password to manage the schedule.</div>
+    <div class="field"><label>Password</label><input type="password" id="al-pass" placeholder="Admin password" onkeydown="if(event.key==='Enter')doAdminLogin()"/></div>
+    <div id="al-msg"></div>
+    <div class="actions"><button class="btn btn-y btn-full" onclick="doAdminLogin()">Sign in →</button></div>
+  </div>
+</div>
+
+<!-- ADMIN DASHBOARD -->
+<div id="v-admin-dash" class="view">
+  <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:8px;">
+    <div>
+      <div style="font-size:10px;color:var(--muted);margin-bottom:2px;text-transform:uppercase;letter-spacing:.08em;">Admin Panel</div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:900;color:#fff;text-transform:uppercase;">Schedule Management</div>
+      <div id="adm-week-lbl" style="font-size:11px;color:var(--y);margin-top:2px;"></div>
+    </div>
+    <button class="back-btn" onclick="doAdminLogout()" style="margin-bottom:0;">← Sign out</button>
+  </div>
+  <div class="astats" id="admin-stats"></div>
+  <div class="tabs">
+    <button class="tb act" onclick="swTab('at-board',this)">📊 Live</button>
+    <button class="tb" onclick="swTab('at-roster',this)">👥 Roster</button>
+    <button class="tb" onclick="swTab('at-edit',this)">✏️ Edit</button>
+    <button class="tb" onclick="swTab('at-members',this)">⚙️ Members</button>
+    <button class="tb" onclick="swTab('at-export',this)">📤 Export</button>
+    <button class="tb" onclick="swTab('at-adminpin',this)">🔑 Admin PIN</button>
+  </div>
+  <div id="at-board" class="atab active"><div class="prog-row" id="adm-prog-row"></div><div class="sched-outer" id="adm-sched"></div><div class="ticker"><div class="ld"></div><span>Auto-refreshes · Last: <span id="adm-last">—</span></span></div></div>
+  <div id="at-roster" class="atab"><div class="panel"><div class="ph"><h3>Team roster</h3><span class="badge b-m" id="roster-badge">—</span></div><div id="roster-list"></div></div></div>
+  <div id="at-edit" class="atab">
+    <div class="panel"><div class="ph"><h3>Edit member schedule</h3></div>
+    <div style="padding:1.1rem;">
+      <div class="field" style="max-width:220px;"><label>Select member</label><select id="edit-sel" onchange="renderAdminEdit()"><option value="">— choose —</option></select></div>
+      <div id="adm-edit-grid"></div><div id="adm-edit-msg"></div>
+    </div></div>
+  </div>
+  <div id="at-members" class="atab">
+    <div class="panel" style="margin-bottom:1rem;"><div class="ph"><h3>Member PINs</h3></div><table class="ptable" id="pin-table"></table></div>
+    <div class="panel"><div class="ph"><h3>Add / Remove members</h3></div>
+    <div style="padding:1.1rem;">
+      <div style="display:grid;grid-template-columns:1fr 100px auto;gap:9px;align-items:flex-end;margin-bottom:1rem;">
+        <div class="field" style="margin:0;"><label>Full name</label><input type="text" id="new-name" placeholder="e.g. Karim"/></div>
+        <div class="field" style="margin:0;"><label>PIN (4 digits)</label><input type="text" id="new-pin" placeholder="1234" maxlength="4"/></div>
+        <button class="btn btn-green" onclick="addMember()">+ Add</button>
+      </div>
+      <div id="members-list"></div>
+    </div></div>
+  </div>
+  <div id="at-export" class="atab">
+    <div class="panel"><div class="ph"><h3>Export Schedule</h3></div>
+    <div style="padding:1.3rem;">
+      <p style="font-size:12px;color:var(--muted);margin-bottom:1.2rem;line-height:1.75;">Download CSV or Excel (.xlsx) matching the TSC Support format from the screenshot.</p>
+      <div class="actions">
+        <button class="btn btn-green" onclick="exportCSV()">⬇️ Download CSV</button>
+        <button class="btn btn-y" onclick="exportXLSX()">⬇️ Download Excel (.xlsx)</button>
+      </div>
+      <hr class="dv"/>
+      <div style="font-size:10px;font-weight:800;color:#fff;margin-bottom:7px;text-transform:uppercase;letter-spacing:.07em;">Preview</div>
+      <pre id="csv-prev" style="font-size:9px;color:var(--muted);background:var(--bg);border:1px solid var(--border);border-radius:var(--r);padding:10px;overflow-x:auto;line-height:1.9;white-space:pre-wrap;"></pre>
+    </div></div>
+  </div>
+  <div id="at-adminpin" class="atab">
+    <div class="panel"><div class="ph"><h3>🔑 Change Admin Password</h3></div>
+    <div style="padding:1.1rem;max-width:360px;">
+      <div class="field"><label>Current Password</label><input type="password" id="adm-cur-pass" placeholder="Current password"/></div>
+      <div class="field"><label>New Password</label><input type="password" id="adm-new-pass" placeholder="New password"/></div>
+      <div class="field"><label>Confirm New Password</label><input type="password" id="adm-conf-pass" placeholder="Confirm"/></div>
+      <div id="adm-pass-msg"></div>
+      <div class="actions"><button class="btn btn-y" onclick="doChangeAdminPass()">🔑 Update Password</button></div>
+    </div></div>
+  </div>
+</div>
+
+<footer class="footer">
+  <img src="data:image/jpeg;base64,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" alt="Doin" style="height:22px;opacity:.4;"/>
+  <p>© 2026 Doin Technology Ltd · TSC Support Shift Scheduler · Internal Tool</p>
+</footer>
+</div><!-- /wrap -->
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   STORAGE KEY — all data persists in localStorage
+   For "online" sharing: all users on the SAME browser/device
+   share data. For true multi-user live sync, data is stored
+   in localStorage and synced via BroadcastChannel (same device)
+   + encoded in URL for cross-device sharing.
+═══════════════════════════════════════════════════════ */
+const STORE_KEY = 'doin_tsc_v5';
+
+/* DEFAULT CONFIG */
+const DEFAULT_MEMBERS = ['Turag','Parthib','Talha','Shihab','Israr','Shuvo','Farid'];
+const DEFAULT_PINS    = {Turag:'1111',Parthib:'2222',Talha:'3333',Shihab:'4444',Israr:'5555',Shuvo:'6666',Farid:'7777'};
+const DEFAULT_ADMIN   = 'admin1234';
+
+/* SLOTS */
+const SLOTS = [
+  {id:'s0',t:'00:00–06:00',cls:'sl-00',cap:2},
+  {id:'s1',t:'03:00–09:00',cls:'sl-03',cap:1,special:true},
+  {id:'s2',t:'06:00–12:00',cls:'sl-06',cap:2},
+  {id:'s3',t:'09:00–15:00',cls:'sl-09',cap:2,blocked_wd:true},
+  {id:'s4',t:'12:00–18:00',cls:'sl-12',cap:2,blocked_wd:true},
+  {id:'s5',t:'15:00–21:00',cls:'sl-15',cap:2},
+  {id:'s6',t:'18:00–00:00',cls:'sl-18',cap:2},
+  {id:'s7',t:'21:00–03:00',cls:'sl-21',cap:2},
+];
+const SLOT_BY_T = Object.fromEntries(SLOTS.map(s=>[s.t,s]));
+function isBlocked(slotT,dayIdx){return dayIdx<5&&SLOT_BY_T[slotT]?.blocked_wd;}
+
+const DAY_MON    = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const DISP_ORDER = [4,5,6,0,1,2,3];
+const DISP_FULL  = ['FRIDAY','SATURDAY','SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY'];
+const DISP_SHORT = ['Fri','Sat','Sun','Mon','Tue','Wed','Thu'];
+const MON_LONG   = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MON_SHORT  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function getWeekDates(){
+  const t=new Date(),dow=t.getDay(),mon=new Date(t);
+  mon.setDate(t.getDate()-(dow===0?6:dow-1));
+  return Array.from({length:7},(_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return d;});
+}
+function fd(d){return d.getDate()+' '+MON_SHORT[d.getMonth()]+'-'+d.getFullYear();}
+function fds(d){return d.getDate()+' '+MON_SHORT[d.getMonth()];}
+function fmtWeek(dates){return MON_LONG[dates[0].getMonth()]+'-'+dates[0].getFullYear();}
+function isToday(d){const t=new Date();return d.getDate()===t.getDate()&&d.getMonth()===t.getMonth()&&d.getFullYear()===t.getFullYear();}
+
+/* ── STATE ─────────────────────────────────────── */
+let STATE = {
+  members: [...DEFAULT_MEMBERS],
+  pins: {...DEFAULT_PINS},
+  adminPass: DEFAULT_ADMIN,
+  scheduleData: {},  // {member:{days:{Mon:{slot,off},...}}}
+  lockedData: {},    // {member:bool}
+};
+let currentMember = null;
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(raw){
+      const parsed = JSON.parse(raw);
+      STATE = {...STATE,...parsed};
+      if(!STATE.adminPass) STATE.adminPass = DEFAULT_ADMIN;
+    }
+  }catch(e){}
+}
+function saveState(){
+  localStorage.setItem(STORE_KEY, JSON.stringify(STATE));
+  // Broadcast to other tabs
+  try{ bc.postMessage({type:'sync',state:STATE}); }catch(e){}
+}
+
+// BroadcastChannel for same-device tab sync
+let bc;
+try{
+  bc = new BroadcastChannel('doin_tsc_sync');
+  bc.onmessage = e => {
+    if(e.data?.type==='sync'){ STATE=e.data.state; refreshAllVisible(); }
+  };
+}catch(e){}
+
+function refreshAllVisible(){
+  if(document.getElementById('v-board').classList.contains('active')){ renderSchedTable('pub-sched'); renderProgRow('board-prog'); }
+  if(document.getElementById('v-admin-dash').classList.contains('active')){ renderSchedTable('adm-sched'); renderProgRow('adm-prog-row'); renderRoster(); }
+  if(document.getElementById('v-member-dash').classList.contains('active')){ renderMemberDash(); }
+  renderLandingProg();
+}
+
+/* ── HELPERS ──────────────────────────────────── */
+function getDayData(m,d){ return STATE.scheduleData[m]?.days?.[d]||{slot:'',off:false}; }
+function setDayData(m,d,p){
+  if(!STATE.scheduleData[m]) STATE.scheduleData[m]={days:{}};
+  if(!STATE.scheduleData[m].days) STATE.scheduleData[m].days={};
+  STATE.scheduleData[m].days[d]={...(STATE.scheduleData[m].days[d]||{}),...p};
+}
+function countOff(m){ return DAY_MON.filter(d=>getDayData(m,d).off).length; }
+function teamOffOnDay(d){ return STATE.members.filter(m=>getDayData(m,d).off).length; }
+function slotCount(d,slotT){ return STATE.members.filter(m=>{const dd=getDayData(m,d);return !dd.off&&dd.slot===slotT;}).length; }
+function hasData(m){ return !!(STATE.scheduleData[m]?.days&&Object.keys(STATE.scheduleData[m].days).length>0); }
+function getDayCompletion(dayKey,dayIdx){
+  const active=STATE.members.filter(m=>!getDayData(m,dayKey).off);
+  const filled=active.filter(m=>getDayData(m,dayKey).slot!=='').length;
+  return {filled,total:active.length};
+}
+
+/* ── NAVIGATION ──────────────────────────────── */
+function showView(id){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function setNav(id){document.querySelectorAll('.nav-btns button').forEach(b=>b.classList.remove('act'));document.getElementById(id).classList.add('act');}
+
+function gotoHome(){
+  showView('v-landing');setNav('nb-home');
+  renderLandingProg();
+}
+function gotoBoard(){
+  showView('v-board');setNav('nb-board');
+  const dates=getWeekDates();
+  document.getElementById('board-lbl').textContent=fmtWeek(dates)+' — Time Span Starts from 9:00 A.M.';
+  renderSchedTable('pub-sched');
+  renderProgRow('board-prog');
+  document.getElementById('pub-last').textContent=new Date().toLocaleTimeString();
+}
+function goMemberLogin(){showView('v-member-login');setNav('nb-member');populateMemberSel();}
+function goAdminLogin(){showView('v-admin-login');setNav('nb-admin');}
+
+setInterval(()=>{
+  if(document.getElementById('v-board').classList.contains('active')){ renderSchedTable('pub-sched'); renderProgRow('board-prog'); document.getElementById('pub-last').textContent=new Date().toLocaleTimeString(); }
+  if(document.getElementById('v-admin-dash').classList.contains('active')){ renderSchedTable('adm-sched'); renderProgRow('adm-prog-row'); document.getElementById('adm-last').textContent=new Date().toLocaleTimeString(); }
+},15000);
+
+/* ── PROGRESS BARS ──────────────────────────── */
+function renderProgRow(cid){
+  const el=document.getElementById(cid); if(!el)return;
+  const dates=getWeekDates();
+  let h='';
+  DISP_ORDER.forEach((dayIdx,ci)=>{
+    const dayKey=DAY_MON[dayIdx];
+    const {filled,total}=getDayCompletion(dayKey,dayIdx);
+    const pct=total>0?Math.round((filled/total)*100):0;
+    const cls=pct===100?'complete':pct>0?'partial':'empty';
+    h+=`<div class="prog-day"><div class="prog-day-name">${DISP_SHORT[ci]}</div><div class="prog-bar"><div class="prog-fill ${cls}" style="width:${pct}%;"></div></div><div class="prog-pct">${filled}/${total}</div></div>`;
+  });
+  el.innerHTML=h;
+}
+function renderLandingProg(){
+  const el=document.getElementById('landing-prog'); if(!el)return;
+  const dates=getWeekDates();
+  let h='<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">';
+  DISP_ORDER.forEach((dayIdx,ci)=>{
+    const dayKey=DAY_MON[dayIdx];
+    const {filled,total}=getDayCompletion(dayKey,dayIdx);
+    const pct=total>0?Math.round((filled/total)*100):0;
+    const cls=pct===100?'complete':pct>0?'partial':'empty';
+    h+=`<div class="prog-day"><div class="prog-day-name">${DISP_SHORT[ci]}</div><div style="font-size:16px;font-family:'Barlow Condensed',sans-serif;font-weight:900;color:${pct===100?'var(--y)':pct>0?'#e07020':'var(--muted)'};">${pct}%</div><div class="prog-bar" style="margin-top:4px;"><div class="prog-fill ${cls}" style="width:${pct}%;"></div></div><div class="prog-pct">${filled}/${total} slots</div></div>`;
+  });
+  h+='</div>';
+  el.innerHTML=h;
+}
+
+/* ── SCHEDULE TABLE ─────────────────────────── */
+function renderSchedTable(containerId){
+  const el=document.getElementById(containerId); if(!el)return;
+  const dates=getWeekDates();
+  const monthYear=fmtWeek(dates);
+  let h=`<table class="st">
+  <tbody>
+    <tr class="tr-title"><td colspan="8">${monthYear}</td></tr>
+    <tr class="tr-sub"><td colspan="8">Time Span Starts from 9:00 A.M.</td></tr>
+  </tbody>
+  <thead><tr><th class="th-name">TSC SUPPORT</th>`;
+  DISP_ORDER.forEach((di,ci)=>{const dt=dates[di];const tod=isToday(dt);h+=`<th${tod?' class="th-today"':''}>${DISP_FULL[ci]}</th>`;});
+  h+=`</tr></thead><tbody>
+  <tr class="tr-date"><td class="td-namelbl">Date</td>`;
+  DISP_ORDER.forEach((di,ci)=>{const dt=dates[di];const tod=isToday(dt);h+=`<td${tod?' class="td-today"':''}>${fd(dt)}</td>`;});
+  h+=`</tr>`;
+  STATE.members.forEach(m=>{
+    h+=`<tr><td class="td-name">${m}</td>`;
+    DISP_ORDER.forEach((dayIdx,ci)=>{
+      const dayKey=DAY_MON[dayIdx];
+      const dd=getDayData(m,dayKey);
+      const dt=dates[dayIdx];
+      const tod=isToday(dt);
+      const tc=tod?' td-today-col':'';
+      if(dd.off){ h+=`<td class="${tc}"><div class="c-off"><span class="off-lbl">OFF DAY</span></div></td>`; }
+      else if(dd.slot){
+        const si=SLOT_BY_T[dd.slot]||{cls:'',t:dd.slot};
+        const others=STATE.members.filter(m2=>m2!==m&&!getDayData(m2,dayKey).off&&getDayData(m2,dayKey).slot===dd.slot);
+        h+=`<td class="${tc}"><div class="c-slot ${si.cls}"><div class="cs-time">${dd.slot}</div>${others.length?`<div class="cs-who">+${others.map(x=>x.slice(0,4)).join(', ')}</div>`:''}</div></td>`;
+      } else {
+        h+=`<td class="${tc}"><div class="c-pending"><span class="pd-lbl">—</span></div></td>`;
+      }
+    });
+    h+=`</tr>`;
+  });
+  h+=`</tbody></table>`;
+  el.innerHTML=h;
+}
+
+/* ── MEMBER AUTH ────────────────────────────── */
+function populateMemberSel(){
+  const sel=document.getElementById('ml-name');
+  sel.innerHTML='<option value="">— select name —</option>';
+  STATE.members.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o);});
+}
+function doMemberLogin(){
+  const name=document.getElementById('ml-name').value;
+  const pin=document.getElementById('ml-pin').value.trim();
+  const msg=document.getElementById('ml-msg');
+  if(!name){showMsg(msg,'r','Please select your name.');return;}
+  if(!pin){showMsg(msg,'r','Please enter your PIN.');return;}
+  if(STATE.pins[name]!==pin){showMsg(msg,'r','Incorrect PIN. Try again.');return;}
+  currentMember=name;document.getElementById('ml-pin').value='';msg.innerHTML='';
+  showView('v-member-dash');setNav('nb-member');
+  renderMemberDash();
+}
+function doMemberLogout(){currentMember=null;gotoHome();}
+
+/* ── CHANGE PIN ─────────────────────────────── */
+function doChangePIN(){
+  const cur=document.getElementById('pin-current').value.trim();
+  const nw=document.getElementById('pin-new').value.trim();
+  const conf=document.getElementById('pin-confirm').value.trim();
+  const msg=document.getElementById('pin-msg');
+  if(STATE.pins[currentMember]!==cur){showMsg(msg,'r','Current PIN is incorrect.');return;}
+  if(nw.length!==4||!/^\d+$/.test(nw)){showMsg(msg,'r','New PIN must be exactly 4 digits.');return;}
+  if(nw!==conf){showMsg(msg,'r','New PINs do not match.');return;}
+  STATE.pins[currentMember]=nw;
+  saveState();
+  document.getElementById('pin-current').value='';
+  document.getElementById('pin-new').value='';
+  document.getElementById('pin-confirm').value='';
+  showMsg(msg,'g','✅ PIN updated successfully!');
+}
+
+/* ── MEMBER DASHBOARD ───────────────────────── */
+function renderMemberDash(){
+  const dates=getWeekDates();
+  const locked=STATE.lockedData[currentMember];
+  document.getElementById('m-greet').textContent=currentMember;
+  document.getElementById('m-week-lbl').textContent='Week of '+fmtWeek(dates);
+  document.getElementById('m-locked-bar').style.display=locked?'flex':'none';
+  document.getElementById('m-save-btn').style.display=locked?'none':'inline-flex';
+  document.getElementById('m-edit-btn').style.display=locked?'inline-flex':'none';
+  document.getElementById('m-msg').innerHTML='';
+  renderMemberWeekGrid(locked,dates);
+  updateMemberBadges();
+  renderSchedTable('m-mini-sched');
+  renderProgRow('m-prog-row');
+}
+
+function updateMemberBadges(){
+  const offC=countOff(currentMember);
+  const elOff=document.getElementById('m-offbadge');
+  elOff.textContent=offC+'/2 off days';
+  elOff.className='badge '+(offC===2?'b-g':offC>2?'b-r':'b-y');
+  const has0309=DAY_MON.some(d=>{const dd=getDayData(currentMember,d);return !dd.off&&dd.slot==='03:00–09:00';});
+  const el09=document.getElementById('m-0309badge');
+  el09.textContent='⭐ 03:00–09:00: '+(has0309?'✓ set':'not set');
+  el09.className='badge '+(has0309?'b-g':'b-o');
+  let filled=0,total=0;
+  DAY_MON.forEach((d,di)=>{const c=getDayCompletion(d,di);filled+=c.filled;total+=c.total;});
+  const pct=total>0?Math.round((filled/total)*100):0;
+  const elC=document.getElementById('m-completebadge');
+  elC.textContent='Schedule: '+pct+'%';
+  elC.className='badge '+(pct===100?'b-g':pct>50?'b-y':'b-o');
+}
+
+function renderMemberWeekGrid(locked,dates){
+  const grid=document.getElementById('m-day-grid'); grid.innerHTML='';
+  DISP_ORDER.forEach((dayIdx,ci)=>{
+    const dayKey=DAY_MON[dayIdx];
+    const dt=dates[dayIdx];
+    const dd=getDayData(currentMember,dayKey);
+    const tod=isToday(dt);
+    const col=document.createElement('div');
+    col.className='dc'+(dd.off?' dc-off':'')+(tod?' dc-today':'');
+    col.id='dc-'+dayKey;
+    let opts='<option value="">— choose slot —</option>';
+    SLOTS.forEach(s=>{
+      const blocked=isBlocked(s.t,dayIdx);
+      if(blocked){opts+=`<option value="${s.t}" disabled style="color:#333;">${s.t} [blocked]</option>`;return;}
+      const cnt=slotCount(dayKey,s.t);
+      const mySlot=dd.slot===s.t;
+      const isSingle=s.cap===1;
+      if(isSingle){
+        const takenByOther=STATE.members.filter(m=>m!==currentMember&&!getDayData(m,dayKey).off&&getDayData(m,dayKey).slot===s.t).length>0;
+        if(takenByOther&&!mySlot){opts+=`<option value="${s.t}" disabled style="color:#555;">${s.t} ⭐ [taken]</option>`;}
+        else{opts+=`<option value="${s.t}" ${mySlot?'selected':''}>${s.t} ⭐ (solo)</option>`;}
+      } else {
+        const full=cnt>=2&&!mySlot;
+        if(full){opts+=`<option value="${s.t}" disabled style="color:#555;">${s.t} [full 2/2]</option>`;}
+        else{opts+=`<option value="${s.t}" ${mySlot?'selected':''}>${s.t} (${cnt}/2)</option>`;}
+      }
+    });
+    let capDots='';
+    if(dd.slot){
+      const si=SLOT_BY_T[dd.slot];const isSingle=si?.cap===1;const cnt=slotCount(dayKey,dd.slot);const cap=si?.cap||2;
+      for(let i=0;i<cap;i++) capDots+=`<div class="cap-dot ${i<cnt?'filled'+(isSingle?' s1':''):''}"></div>`;
+    }
+    let hintTxt='',hintCls='';
+    if(dd.slot){const si=SLOT_BY_T[dd.slot];const cnt=slotCount(dayKey,dd.slot);const cap=si?.cap||2;if(si?.special){hintTxt='Solo slot ✓';hintCls='av-one';}else{hintTxt=cnt+'/'+cap+' filled';hintCls=cnt>=cap?'av-ok':'av-full';}}
+
+    col.innerHTML=`<div class="dc-head"><div class="dch-day">${DISP_SHORT[ci]}</div><div class="dch-date">${fds(dt)}</div>${tod?'<div class="dch-today">Today</div>':''}</div>
+    <div class="dc-body">
+      <button class="off-tog${dd.off?' is-off':''}" onclick="toggleOff('${dayKey}')" ${locked?'disabled':''}>${dd.off?'★ OFF DAY':'Mark OFF'}</button>
+      ${!dd.off?`<select class="slot-sel" ${locked?'disabled':''} onchange="onSlotChange('${dayKey}',${dayIdx},this.value)">${opts}</select>
+      ${dd.slot?`<div class="cap-bar">${capDots}</div><div class="av-hint ${hintCls}">${hintTxt}</div>`:''}`:'' }
+    </div>`;
+    grid.appendChild(col);
+  });
+}
+
+function toggleOff(dayKey){
+  if(STATE.lockedData[currentMember])return;
+  const msg=document.getElementById('m-msg');
+  const dd=getDayData(currentMember,dayKey);const cur=dd.off||false;
+  if(!cur){
+    if(countOff(currentMember)>=2){showMsg(msg,'r','You already have 2 off days. Remove one first.');return;}
+    if(teamOffOnDay(dayKey)>=2){showMsg(msg,'r','2 members already off this day. Choose a different day.');return;}
+  }
+  setDayData(currentMember,dayKey,{off:!cur,slot:cur?dd.slot:''});
+  saveState();msg.innerHTML='';
+  renderMemberWeekGrid(false,getWeekDates());updateMemberBadges();renderSchedTable('m-mini-sched');renderProgRow('m-prog-row');
+}
+function onSlotChange(dayKey,dayIdx,val){
+  const msg=document.getElementById('m-msg'); if(!val)return;
+  if(isBlocked(val,dayIdx)){showMsg(msg,'r','This slot is blocked (in-house hours Mon–Fri).');return;}
+  const si=SLOT_BY_T[val];
+  if(si?.cap===1){
+    const taken=STATE.members.filter(m=>m!==currentMember&&!getDayData(m,dayKey).off&&getDayData(m,dayKey).slot===val);
+    if(taken.length>0){showMsg(msg,'r','"'+val+'" already taken by '+taken[0]+'. Only 1 person/day.');return;}
+  } else {
+    const myPrev=getDayData(currentMember,dayKey).slot===val;
+    const cnt=slotCount(dayKey,val);
+    if(cnt>=2&&!myPrev){showMsg(msg,'r','Slot "'+val+'" is full (2/2). Choose another.');return;}
+  }
+  setDayData(currentMember,dayKey,{slot:val});saveState();msg.innerHTML='';
+  updateMemberBadges();renderSchedTable('m-mini-sched');renderProgRow('m-prog-row');
+  renderMemberWeekGrid(false,getWeekDates());
+}
+function doSaveMember(){
+  const msg=document.getElementById('m-msg');
+  if(countOff(currentMember)!==2){showMsg(msg,'r','Please select exactly 2 OFF days.');return;}
+  const missing=DAY_MON.filter(d=>{const dd=getDayData(currentMember,d);return !dd.off&&!dd.slot;});
+  if(missing.length>0){showMsg(msg,'r','Please choose a slot for: '+missing.join(', '));return;}
+  STATE.lockedData[currentMember]=true;saveState();
+  showMsg(msg,'g','✅ Schedule saved and locked!');renderMemberDash();
+}
+function doUnlockMember(){STATE.lockedData[currentMember]=false;saveState();renderMemberDash();}
+
+/* ── ADMIN AUTH ─────────────────────────────── */
+function doAdminLogin(){
+  const pass=document.getElementById('al-pass').value;
+  const msg=document.getElementById('al-msg');
+  if(pass!==STATE.adminPass){showMsg(msg,'r','Incorrect password.');return;}
+  document.getElementById('al-pass').value='';msg.innerHTML='';
+  showView('v-admin-dash');setNav('nb-admin');renderAdminDash();
+}
+function doAdminLogout(){gotoHome();}
+function doChangeAdminPass(){
+  const cur=document.getElementById('adm-cur-pass').value;
+  const nw=document.getElementById('adm-new-pass').value;
+  const conf=document.getElementById('adm-conf-pass').value;
+  const msg=document.getElementById('adm-pass-msg');
+  if(cur!==STATE.adminPass){showMsg(msg,'r','Current password is incorrect.');return;}
+  if(nw.length<4){showMsg(msg,'r','New password must be at least 4 characters.');return;}
+  if(nw!==conf){showMsg(msg,'r','Passwords do not match.');return;}
+  STATE.adminPass=nw;saveState();
+  document.getElementById('adm-cur-pass').value='';
+  document.getElementById('adm-new-pass').value='';
+  document.getElementById('adm-conf-pass').value='';
+  showMsg(msg,'g','✅ Admin password updated!');
+}
+
+/* ── ADMIN DASHBOARD ────────────────────────── */
+function swTab(id,btn){
+  document.querySelectorAll('.atab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tb').forEach(b=>b.classList.remove('act'));
+  document.getElementById(id).classList.add('active');btn.classList.add('act');
+  if(id==='at-export')buildCsvPrev();
+  if(id==='at-members')renderMembersTab();
+  if(id==='at-board'){renderSchedTable('adm-sched');renderProgRow('adm-prog-row');document.getElementById('adm-last').textContent=new Date().toLocaleTimeString();}
+  if(id==='at-edit')renderEditSel();
+  if(id==='at-roster')renderRoster();
+}
+function renderAdminDash(){
+  const dates=getWeekDates();
+  const sub=STATE.members.filter(m=>hasData(m)).length;
+  const allFilled=DAY_MON.every((d,di)=>{const c=getDayCompletion(d,di);return c.filled===c.total;});
+  const has0309=DAY_MON.some(d=>STATE.members.some(m=>{const dd=getDayData(m,d);return !dd.off&&dd.slot==='03:00–09:00';}));
+  document.getElementById('admin-stats').innerHTML=`
+    <div class="asc"><div class="sv">${sub}/${STATE.members.length}</div><div class="sl">Members submitted</div></div>
+    <div class="asc"><div class="sv" style="color:${has0309?'#3dc83d':'#e07020'}">${has0309?'✓':'⚠'}</div><div class="sl">03:00–09:00 covered</div></div>
+    <div class="asc"><div class="sv" style="color:${allFilled?'#3dc83d':'#e07020'}">${allFilled?'100%':'Partial'}</div><div class="sl">Schedule completion</div></div>
+  `;
+  document.getElementById('adm-week-lbl').textContent='Week of '+fmtWeek(dates);
+  renderSchedTable('adm-sched');renderProgRow('adm-prog-row');
+  document.getElementById('adm-last').textContent=new Date().toLocaleTimeString();
+  renderRoster();renderEditSel();
+}
+function renderRoster(){
+  const list=document.getElementById('roster-list');if(!list)return;list.innerHTML='';
+  const sub=STATE.members.filter(m=>hasData(m)).length;
+  const badge=document.getElementById('roster-badge');if(badge)badge.textContent=sub+' / '+STATE.members.length+' submitted';
+  STATE.members.forEach((m,i)=>{
+    const lk=STATE.lockedData[m];
+    const offDays=DAY_MON.filter(d=>getDayData(m,d).off);
+    const slots=DAY_MON.filter(d=>!getDayData(m,d).off&&getDayData(m,d).slot);
+    const row=document.createElement('div');row.className='mrow';
+    row.innerHTML=`<div class="av av${i%7}">${m.slice(0,2).toUpperCase()}</div>
+      <div class="minfo"><div class="mname">${m}</div><div class="mdetail">${hasData(m)?'Off: '+(offDays.join(', ')||'—')+' · '+slots.length+' shift(s)':'Not submitted yet'}</div></div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        ${hasData(m)?'<span class="badge b-g">✓ Saved</span>':'<span class="badge b-y">⏳ Pending</span>'}
+        ${lk?'<span class="badge b-m">🔒</span>':''}
+        ${lk?`<button class="btn btn-sm" style="border-color:var(--yb);color:var(--y);" onclick="adminUnlock('${m}')">Unlock</button>`:''}
+        <button class="btn btn-sm btn-red" onclick="adminClear('${m}')">Clear</button>
+      </div>`;
+    list.appendChild(row);
+  });
+}
+function adminUnlock(m){STATE.lockedData[m]=false;saveState();renderRoster();renderAdminDash();}
+function adminClear(m){if(!confirm('Clear all data for '+m+'?'))return;delete STATE.scheduleData[m];delete STATE.lockedData[m];saveState();renderAdminDash();}
+
+function renderEditSel(){
+  const sel=document.getElementById('edit-sel');if(!sel)return;
+  sel.innerHTML='<option value="">— choose —</option>';
+  STATE.members.forEach(m=>{const o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o);});
+}
+function renderAdminEdit(){
+  const member=document.getElementById('edit-sel').value;
+  const grid=document.getElementById('adm-edit-grid');
+  const msg=document.getElementById('adm-edit-msg');
+  msg.innerHTML='';if(!member){grid.innerHTML='';return;}
+  const dates=getWeekDates();const lk=STATE.lockedData[member];
+  let h=`<div style="margin:.6rem 0;font-size:12px;color:var(--muted);">Editing: <strong style="color:#fff;">${member}</strong>${lk?' <span class="badge b-m">🔒</span>':''}</div>`;
+  h+=`<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;">`;
+  DISP_ORDER.forEach((dayIdx,ci)=>{
+    const dayKey=DAY_MON[dayIdx];const dt=dates[dayIdx];const dd=getDayData(member,dayKey);
+    h+=`<div style="border:1px solid ${dd.off?'var(--yb)':'var(--border)'};border-radius:var(--r);overflow:hidden;">
+      <div style="padding:5px;background:var(--s2);text-align:center;border-bottom:1px solid var(--border);">
+        <div style="font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:11px;color:#fff;text-transform:uppercase;">${DISP_SHORT[ci]}</div>
+        <div style="font-size:9px;color:var(--muted);">${fds(dt)}</div>
+      </div>
+      <div style="padding:5px;">
+        <button class="off-tog${dd.off?' is-off':''}" style="font-size:9px;padding:4px 2px;width:100%;margin-bottom:4px;" onclick="adminToggleOff('${member}','${dayKey}',${dayIdx})">${dd.off?'★ OFF':'Mark OFF'}</button>
+        <select class="slot-sel" ${dd.off?'disabled':''} onchange="adminSetSlot('${member}','${dayKey}',this.value)" style="font-size:9px;padding:5px 3px;">
+          <option value="">— slot —</option>
+          ${SLOTS.map(s=>`<option value="${s.t}" ${dd.slot===s.t?'selected':''}>${s.t}${s.special?' ⭐':''}</option>`).join('')}
+        </select>
+      </div></div>`;
+  });
+  h+=`</div><div class="actions" style="margin-top:.8rem;">
+    <button class="btn btn-y" onclick="adminSaveEdit('${member}')">💾 Save for ${member}</button>
+    <button class="btn btn-red btn-sm" onclick="adminClear('${member}')">🗑 Clear</button>
+  </div>`;
+  grid.innerHTML=h;
+}
+function adminToggleOff(member,dayKey,dayIdx){
+  const dd=getDayData(member,dayKey);const cur=dd.off||false;
+  if(!cur&&teamOffOnDay(dayKey)>=2){showMsg(document.getElementById('adm-edit-msg'),'r','2 members already off this day.');return;}
+  setDayData(member,dayKey,{off:!cur,slot:cur?dd.slot:''});saveState();
+  renderAdminEdit();renderSchedTable('adm-sched');renderProgRow('adm-prog-row');
+}
+function adminSetSlot(member,dayKey,val){setDayData(member,dayKey,{slot:val});saveState();renderSchedTable('adm-sched');renderProgRow('adm-prog-row');}
+function adminSaveEdit(member){saveState();showMsg(document.getElementById('adm-edit-msg'),'g','✅ Saved for '+member+'!');renderRoster();renderAdminDash();}
+
+function renderMembersTab(){
+  const tbl=document.getElementById('pin-table');if(!tbl)return;
+  tbl.innerHTML='<tr><th>Name</th><th>PIN</th><th>Status</th></tr>';
+  STATE.members.forEach(m=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${m}</td><td><span class="pin-d">${STATE.pins[m]||'—'}</span></td>
+      <td>${hasData(m)?'<span class="badge b-g">✓ Submitted</span>':'<span class="badge b-m">Pending</span>'}</td>`;
+    tbl.appendChild(tr);
+  });
+  const ml=document.getElementById('members-list');if(!ml)return;ml.innerHTML='';
+  STATE.members.forEach((m,i)=>{
+    const row=document.createElement('div');row.className='mrow';
+    row.innerHTML=`<div class="av av${i%7}">${m.slice(0,2).toUpperCase()}</div>
+      <div class="minfo"><div class="mname">${m}</div><div class="mdetail">PIN: ${STATE.pins[m]||'—'}</div></div>
+      <button class="btn btn-sm btn-red" onclick="removeMember('${m}')">Remove</button>`;
+    ml.appendChild(row);
+  });
+}
+function addMember(){
+  const name=document.getElementById('new-name').value.trim();
+  const pin=document.getElementById('new-pin').value.trim();
+  if(!name||pin.length!==4||!/^\d+$/.test(pin)){alert('Enter a valid name and 4-digit PIN.');return;}
+  if(STATE.members.includes(name)){alert(name+' already exists.');return;}
+  STATE.members.push(name);STATE.pins[name]=pin;saveState();populateMemberSel();renderMembersTab();renderAdminDash();
+  document.getElementById('new-name').value='';document.getElementById('new-pin').value='';
+}
+function removeMember(m){
+  if(!confirm('Remove '+m+'?'))return;
+  STATE.members=STATE.members.filter(x=>x!==m);delete STATE.pins[m];delete STATE.scheduleData[m];delete STATE.lockedData[m];
+  saveState();populateMemberSel();renderMembersTab();renderAdminDash();
+}
+
+/* ── EXPORT ─────────────────────────────────── */
+function buildRows(){
+  const dates=getWeekDates();
+  const header=['TSC SUPPORT',...DISP_ORDER.map((di,ci)=>DISP_FULL[ci]+' ('+fds(dates[di])+')')];
+  const dateRow=['Date',...DISP_ORDER.map(di=>fd(dates[di]))];
+  const rows=[header,dateRow];
+  STATE.members.forEach(m=>{
+    rows.push([m,...DISP_ORDER.map(dayIdx=>{
+      const dayKey=DAY_MON[dayIdx];const dd=getDayData(m,dayKey);
+      return dd.off?'OFF DAY':dd.slot||'—';
+    })]);
+  });
+  return rows;
+}
+function buildCsvPrev(){
+  const rows=buildRows();
+  const el=document.getElementById('csv-prev');if(el)el.textContent=rows.slice(0,5).map(r=>r.join(' | ')).join('\n')+(rows.length>5?'\n...':'');
+}
+function exportCSV(){
+  const rows=buildRows();
+  const csv=rows.map(r=>r.map(c=>'"'+String(c).replace(/"/g,'""')+'"').join(',')).join('\r\n');
+  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.href=url;a.download='doin_tsc_schedule_'+new Date().toISOString().slice(0,10)+'.csv';a.click();URL.revokeObjectURL(url);
+}
+function exportXLSX(){
+  if(typeof XLSX==='undefined'){alert('Excel library not loaded. Try the CSV export instead.');return;}
+  const rows=buildRows();
+  const dates=getWeekDates();
+  const ws=XLSX.utils.aoa_to_sheet([]);
+  // Title rows
+  XLSX.utils.sheet_add_aoa(ws,[[fmtWeek(dates)]],{origin:'A1'});
+  XLSX.utils.sheet_add_aoa(ws,[['Time Span Starts from 9:00 A.M.']],{origin:'A2'});
+  XLSX.utils.sheet_add_aoa(ws,rows,{origin:'A3'});
+  ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:7}},{s:{r:1,c:0},e:{r:1,c:7}}];
+  ws['!cols']=[{wch:14},...Array(7).fill({wch:16})];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'TSC Schedule');
+  XLSX.writeFile(wb,'doin_tsc_schedule_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+/* ── UTILS ──────────────────────────────────── */
+function showMsg(el,type,text){
+  const map={r:'al-r',g:'al-g',y:'al-y'};const icons={r:'❌',g:'✅',y:'⚠️'};
+  el.innerHTML=`<div class="alert ${map[type]||'al-y'}">${icons[type]||'ℹ️'} ${text}</div>`;
+}
+
+/* ── INIT ───────────────────────────────────── */
+loadState();
+populateMemberSel();
+renderLandingProg();
+document.getElementById('loading-overlay').style.display='none';
+</script>
+</body>
+</html>
